@@ -41,6 +41,11 @@ def index():
     """Main page with the FHIR CSV processing interface."""
     return render_template('fhir_pipeline.html')
 
+@app.route('/faq')
+def faq():
+    """Technical documentation and FAQ page."""
+    return render_template('faq.html')
+
 @app.route('/upload_csv', methods=['POST'])
 def upload_csv():
     """Handle CSV file upload and initial validation."""
