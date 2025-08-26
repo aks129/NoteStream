@@ -1,0 +1,4 @@
+patient_id,encounter_id,obs_datetime,loinc,system,value,unit,status
+12345,enc-001,2025-07-01T09:12:00Z,718-7,http://loinc.org,13.4,g/dL,final
+12345,enc-001,2025-07-01T09:12:00Z,789-8,http://loinc.org,5.2,10*3/uL,final
+67890,enc-777,2025-08-12T14:33:00Z,8310-5,http://loinc.org,37.2,C,final
