@@ -99,6 +99,28 @@
             </div>
         </div>
 
+        <div class="row">
+            <!-- Sidebar -->
+            <div class="col-lg-3 mb-4">
+                <div class="card sticky-top" style="top: 20px;">
+                    <div class="card-header">
+                        <h6 class="card-title mb-0">
+                            <i class="fas fa-cogs me-2"></i>
+                            <span id="sidebar-title">Process Overview</span>
+                        </h6>
+                    </div>
+                    <div class="card-body" id="sidebar-content">
+                        <div class="text-center text-muted">
+                            <i class="fas fa-info-circle fa-2x mb-3"></i>
+                            <p>The sidebar will show technical details about each processing step as you progress through the pipeline.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Content -->
+            <div class="col-lg-9">
+
         <!-- Progress Steps -->
         <div class="row mb-4">
             <div class="col-12">
@@ -285,6 +307,8 @@
 
         <!-- Alert Container -->
         <div id="alert-container"></div>
+            </div> <!-- End main content -->
+        </div> <!-- End row -->
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
@@ -491,6 +515,9 @@
             processBtn.disabled = true;
             progressContainer.style.display = 'block';
 
+            // Update sidebar with processing status
+            updateProcessingSidebar();
+
             try {
                 const response = await fetch('/process_pipeline', {
                     method: 'POST'
@@ -503,6 +530,8 @@
                     displayResults(result);
                     moveToStep(3);
                     await loadPreview();
+                    // Update sidebar with results
+                    updateResultsSidebar(result);
                 } else {
                     showAlert('error', `Processing failed: ${result.error}`);
                 }
@@ -513,6 +542,97 @@
                 processBtn.disabled = false;
                 progressContainer.style.display = 'none';
             }
+        }
+
+        function updateProcessingSidebar() {
+            const sidebar = document.getElementById('sidebar-content');
+            const title = document.getElementById('sidebar-title');
+            
+            title.textContent = 'Processing Pipeline...';
+            sidebar.innerHTML = `
+                <div class="text-center mb-3">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+                
+                <div class="mb-3">
+                    <h6><i class="fas fa-cogs text-primary me-2"></i>Active Processes</h6>
+                    <div class="small">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Loading mapping spec...</span>
+                            <i class="fas fa-check text-success"></i>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Transforming data...</span>
+                            <div class="spinner-border spinner-border-sm" role="status"></div>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Validating FHIR resources...</span>
+                            <i class="fas fa-clock text-muted"></i>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Generating reports...</span>
+                            <i class="fas fa-clock text-muted"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info alert-sm">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Processing your clinical data through the FHIR mapping pipeline...</strong>
+                </div>
+            `;
+        }
+
+        function updateResultsSidebar(results) {
+            const sidebar = document.getElementById('sidebar-content');
+            const title = document.getElementById('sidebar-title');
+            
+            title.textContent = 'Processing Complete';
+            sidebar.innerHTML = `
+                <div class="mb-3">
+                    <h6><i class="fas fa-chart-line text-success me-2"></i>Pipeline Metrics</h6>
+                    <div class="small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Input Rows:</span>
+                            <strong>${results.input_rows}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Mapped:</span>
+                            <strong class="text-info">${results.mapped_observations}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Valid FHIR:</span>
+                            <strong class="text-success">${results.valid_observations}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Success Rate:</span>
+                            <strong class="text-primary">${results.success_rate.toFixed(1)}%</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <h6><i class="fas fa-exclamation-triangle text-warning me-2"></i>Issues Found</h6>
+                    <div class="small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Mapping Errors:</span>
+                            <span class="badge bg-${results.mapping_errors && results.mapping_errors.length > 0 ? 'danger' : 'success'}">${results.mapping_errors ? results.mapping_errors.length : 0}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>FHIR Validation Errors:</span>
+                            <span class="badge bg-${results.fhir_errors && results.fhir_errors.length > 0 ? 'danger' : 'success'}">${results.fhir_errors ? results.fhir_errors.length : 0}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-success alert-sm">
+                    <i class="fas fa-check-circle me-2"></i>
+                    <strong>Ready for download!</strong><br>
+                    <small>FHIR resources generated successfully</small>
+                </div>
+            `;
         }
 
         function displayResults(result) {
@@ -716,7 +836,136 @@
                 uploadCard.classList.add('completed');
             }
 
+            // Update sidebar content
+            updateSidebar(step);
+
             currentStep = step;
+        }
+
+        function updateSidebar(step) {
+            const sidebar = document.getElementById('sidebar-content');
+            const title = document.getElementById('sidebar-title');
+            
+            let sidebarContent = '';
+            
+            switch(step) {
+                case 1:
+                    title.textContent = 'Step 1: Data Input';
+                    sidebarContent = `
+                        <div class="mb-3">
+                            <h6><i class="fas fa-upload text-primary me-2"></i>File Upload Process</h6>
+                            <ul class="small mb-3">
+                                <li>Accept CSV files up to 16MB</li>
+                                <li>Validate file format and structure</li>
+                                <li>Parse clinical observation data</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <h6><i class="fas fa-table text-info me-2"></i>Expected CSV Format</h6>
+                            <div class="small">
+                                <code class="d-block bg-dark p-2 rounded mb-2">patient_id, encounter_id, obs_datetime, loinc, system, value, unit, status</code>
+                                <p class="mb-0 text-muted">Each row represents a clinical observation</p>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <h6><i class="fas fa-check-circle text-success me-2"></i>Validation Checks</h6>
+                            <ul class="small mb-0">
+                                <li>Data type validation</li>
+                                <li>Required field presence</li>
+                                <li>Date format verification</li>
+                                <li>Numeric value validation</li>
+                            </ul>
+                        </div>
+                    `;
+                    break;
+                    
+                case 2:
+                    title.textContent = 'Step 2: FHIR Mapping';
+                    sidebarContent = `
+                        <div class="mb-3">
+                            <h6><i class="fas fa-map text-primary me-2"></i>Mapping Engine</h6>
+                            <ul class="small mb-3">
+                                <li>YAML-based field transformations</li>
+                                <li>LOINC code system integration</li>
+                                <li>FHIR resource template application</li>
+                                <li>Value quantity standardization</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <h6><i class="fas fa-code text-info me-2"></i>Data Transformations</h6>
+                            <div class="small">
+                                <div class="mb-2">
+                                    <strong>CSV → FHIR Observation:</strong>
+                                    <ul class="mt-1">
+                                        <li><code>patient_id</code> → <code>subject.reference</code></li>
+                                        <li><code>loinc</code> → <code>code.coding.code</code></li>
+                                        <li><code>value</code> → <code>valueQuantity.value</code></li>
+                                        <li><code>unit</code> → <code>valueQuantity.unit</code></li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <h6><i class="fas fa-shield-alt text-warning me-2"></i>FHIR Validation</h6>
+                            <ul class="small mb-0">
+                                <li>US Core Profile compliance</li>
+                                <li>Required field validation</li>
+                                <li>Data type enforcement</li>
+                                <li>Reference integrity checks</li>
+                            </ul>
+                        </div>
+                    `;
+                    break;
+                    
+                case 3:
+                    title.textContent = 'Step 3: Results & Export';
+                    sidebarContent = `
+                        <div class="mb-3">
+                            <h6><i class="fas fa-chart-bar text-success me-2"></i>Processing Results</h6>
+                            <ul class="small mb-3">
+                                <li>Success rate calculation</li>
+                                <li>Error categorization</li>
+                                <li>Validation report generation</li>
+                                <li>Resource quality metrics</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <h6><i class="fas fa-file-export text-primary me-2"></i>Export Formats</h6>
+                            <ul class="small mb-3">
+                                <li><strong>NDJSON:</strong> Individual observations</li>
+                                <li><strong>Bundle:</strong> Transaction package</li>
+                                <li><strong>Summary:</strong> Processing metadata</li>
+                            </ul>
+                        </div>
+
+                        <div class="mb-3">
+                            <h6><i class="fas fa-hospital text-info me-2"></i>Integration Ready</h6>
+                            <ul class="small mb-0">
+                                <li>HAPI FHIR server compatible</li>
+                                <li>HL7 FHIR R4 standard</li>
+                                <li>US Core Profile v3.1.1</li>
+                                <li>Clinical data interoperability</li>
+                            </ul>
+                        </div>
+                    `;
+                    break;
+                    
+                default:
+                    title.textContent = 'Process Overview';
+                    sidebarContent = `
+                        <div class="text-center text-muted">
+                            <i class="fas fa-info-circle fa-2x mb-3"></i>
+                            <p>The sidebar will show technical details about each processing step as you progress through the pipeline.</p>
+                        </div>
+                    `;
+            }
+            
+            sidebar.innerHTML = sidebarContent;
         }
 
         function clearFile() {
@@ -781,6 +1030,107 @@
         document.addEventListener('DOMContentLoaded', function() {
             moveToStep(1);
         });
+
+        // Update sidebar when file validation completes
+        function displayFileInfo(file, validation) {
+            document.getElementById('file-name').textContent = file.name;
+            document.getElementById('file-size').textContent = formatFileSize(file.size);
+            document.getElementById('file-info').style.display = 'block';
+
+            // Update sidebar with validation details
+            updateFileSidebar(validation);
+
+            // Show validation results
+            const resultsDiv = document.getElementById('csv-validation-content');
+            let validationHtml = `
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="validation-item validation-success">
+                            <strong>Rows:</strong> ${validation.row_count}
+                        </div>
+                        <div class="validation-item validation-success">
+                            <strong>Columns:</strong> ${validation.column_count}
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="validation-item ${validation.valid ? 'validation-success' : 'validation-error'}">
+                            <strong>Valid:</strong> ${validation.valid ? 'Yes' : 'No'}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            if (validation.errors && validation.errors.length > 0) {
+                validationHtml += `
+                    <div class="mt-2">
+                        <strong class="text-danger">Errors:</strong>
+                        <ul class="mb-0">
+                            ${validation.errors.slice(0, 5).map(error => `<li>${error}</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+            }
+
+            if (validation.warnings && validation.warnings.length > 0) {
+                validationHtml += `
+                    <div class="mt-2">
+                        <strong class="text-warning">Warnings:</strong>
+                        <ul class="mb-0">
+                            ${validation.warnings.slice(0, 5).map(warning => `<li>${warning}</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+            }
+
+            resultsDiv.innerHTML = validationHtml;
+            document.getElementById('csv-validation-results').style.display = 'block';
+        }
+
+        function updateFileSidebar(validation) {
+            const sidebar = document.getElementById('sidebar-content');
+            const title = document.getElementById('sidebar-title');
+            
+            title.textContent = 'File Validation Results';
+            sidebar.innerHTML = `
+                <div class="mb-3">
+                    <h6><i class="fas fa-check-circle text-success me-2"></i>Validation Status</h6>
+                    <div class="alert alert-${validation.valid ? 'success' : 'danger'} alert-sm">
+                        <strong>${validation.valid ? 'Valid' : 'Invalid'}</strong><br>
+                        <small>${validation.row_count} rows, ${validation.column_count} columns</small>
+                    </div>
+                </div>
+
+                ${validation.errors && validation.errors.length > 0 ? `
+                    <div class="mb-3">
+                        <h6><i class="fas fa-exclamation-circle text-danger me-2"></i>Errors Found</h6>
+                        <div class="small">
+                            ${validation.errors.slice(0, 3).map(error => `<div class="text-danger mb-1">• ${error}</div>`).join('')}
+                            ${validation.errors.length > 3 ? `<div class="text-muted">...and ${validation.errors.length - 3} more</div>` : ''}
+                        </div>
+                    </div>
+                ` : ''}
+
+                ${validation.warnings && validation.warnings.length > 0 ? `
+                    <div class="mb-3">
+                        <h6><i class="fas fa-exclamation-triangle text-warning me-2"></i>Warnings</h6>
+                        <div class="small">
+                            ${validation.warnings.slice(0, 3).map(warning => `<div class="text-warning mb-1">• ${warning}</div>`).join('')}
+                            ${validation.warnings.length > 3 ? `<div class="text-muted">...and ${validation.warnings.length - 3} more</div>` : ''}
+                        </div>
+                    </div>
+                ` : ''}
+
+                <div class="mb-3">
+                    <h6><i class="fas fa-info-circle text-info me-2"></i>Next Steps</h6>
+                    <div class="small">
+                        ${validation.valid ? 
+                            '<p class="text-success mb-0">✓ File is ready for FHIR mapping processing</p>' : 
+                            '<p class="text-danger mb-0">✗ Please fix validation errors before proceeding</p>'
+                        }
+                    </div>
+                </div>
+            `;
+        }
     </script>
 </body>
 </html>
