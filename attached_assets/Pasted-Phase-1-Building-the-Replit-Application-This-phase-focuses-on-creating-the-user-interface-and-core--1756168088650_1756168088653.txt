@@ -1,0 +1,48 @@
+Phase 1: Building the Replit Application
+This phase focuses on creating the user interface and core logic for your tool. Your goal is to build a web application that can take custom JSON data and display its FHIR-mapped equivalent.
+
+Prompt 1: Initial Application Scaffolding
+
+"Create a Python Flask web application. The app should have a single page with a title "FHIR Mapper & Validator". The page should contain a large text area for user input of a custom 'nucleus' JSON object and a button labeled 'Map to FHIR'. Below the button, there should be a second, read-only text area to display the resulting FHIR US Core JSON. Include a simple welcome message and instructions on how to use the tool."
+
+Prompt 2: Implementing the Mapping Logic
+
+"Now, integrate the Python mapping logic. Create a Python function map_to_fhir(input_data) that takes the JSON from the input text area. This function should apply the provided transformation logic for mapping the 'nucleus' data model to a FHIR US Core Patient resource. For example, map nucleus.demographics.personal_info.patient_id to FHIR.id and nucleus.demographics.personal_info.date_of_birth to FHIR.birthDate. The function should return the newly created FHIR JSON object. The Map to FHIR button should call this function and display the output in the read-only text area."
+
+Phase 2: Testing and Validation
+This phase is crucial for ensuring your mappings are correct and the output conforms to the FHIR standard.
+
+Prompt 3: Creating a Test Suite
+
+"Add a new section to the application for validation. Create a test suite using the unittest library in Python. The tests should cover various scenarios:
+
+A valid 'nucleus' JSON input.
+
+An input with a missing required field (e.g., patient ID).
+
+An input with an invalid data type (e.g., a string where a date is expected).
+
+For each test, run the map_to_fhir function and assert that the output matches the expected FHIR US Core data and that appropriate errors are handled gracefully."
+
+Prompt 4: Integrating the FHIR Validator
+
+"Enhance the Map to FHIR button's functionality. After mapping the data, use an external FHIR validator to validate the output. A simple way to do this is to use the requests library to send a POST request of the generated FHIR JSON to a public validator endpoint (like the HAPI FHIR validator or a similar service). Display the validation results (e.g., a pass/fail message and any specific errors) in a new section on the page, separate from the FHIR JSON output."
+
+Phase 3: Creating the Data Pipeline
+This phase outlines how to move from a single-entry demo tool to a production-ready pipeline.
+
+Prompt 5: Building a Python Data Pipeline
+
+"Write a separate Python script that demonstrates a data pipeline. This script should:
+
+Read multiple 'nucleus' JSON files from a specified input directory.
+
+Iterate through each file, apply the map_to_fhir function from the previous steps.
+
+Validate each generated FHIR resource against the US Core profile.
+
+If a file passes validation, save the resulting FHIR JSON to an output directory. If it fails, log the error and save the error message to a separate log file."
+
+Prompt 6: Using automapper-python
+
+"Show me how to refactor the map_to_fhir logic to use automapper-python. Provide a clear example of how to define a source object (your custom 'nucleus' data) and a destination object (the FHIR US Core model) and create the mapping rules. Explain how automapper can simplify the transformation process, especially for complex or nested data structures."
