@@ -1,0 +1,227 @@
+You are building a Python demo app that maps tabular clinical data to a FHIR Observation using fhir.resources (R4), validates it, and persists both canonical FHIR and flattened analytics.
+
+Tech + constraints
+
+Python 3.11
+
+Libraries: pandas or polars (choose one, prefer polars for speed), pydantic, fhir.resources==7.1.0 (R4), pyyaml, requests, sqlalchemy[asyncio], asyncpg, orjson, pandera (or polars schema validator if you pick polars)
+
+Style: type-annotated, small modules, docstrings, black + ruff
+
+Tests: pytest
+
+Everything runs with a single make run (or python -m app.run) after make dev
+
+Deliverables (create these files)
+.
+├─ README.md
+├─ pyproject.toml
+├─ Makefile
+├─ .env.example
+├─ app/
+│  ├─ __init__.py
+│  ├─ run.py
+│  ├─ config.py
+│  ├─ io/
+│  │  ├─ sample_input.csv
+│  │  ├─ mapping.yaml
+│  │  └─ out/                # write outputs here (FHIR NDJSON + logs)
+│  ├─ mapping/
+│  │  ├─ loader.py           # read YAML, expose MappingSpec dataclasses
+│  │  └─ apply.py            # row->FHIR Observation build functions
+│  ├─ models/
+│  │  └─ observation_builder.py
+│  ├─ validate/
+│  │  ├─ dataframe_checks.py # schema/nulls/ranges (Pandera/Polars)
+│  │  └─ fhir_checks.py      # pydantic/FHIR checks
+│  ├─ persist/
+│  │  ├─ fhir_files.py       # write canonical FHIR NDJSON to disk
+│  │  ├─ postgres.py         # create tables + bulk load flattened facts
+│  │  └─ hapi_client.py      # OPTIONAL: POST Bundle to HAPI FHIR
+│  └─ util/
+│     ├─ ids.py              # deterministic IDs (hashes)
+│     └─ dates.py            # parsing helpers
+└─ tests/
+   ├─ test_mapping.py
+   ├─ test_validation.py
+   └─ data/
+      └─ sample_expected_observation.json
+
+Example input (put in app/io/sample_input.csv)
+
+Use small, realistic rows to prove the mapping:
+
+patient_id,encounter_id,obs_datetime,loinc,system,value,unit,status
+12345,enc-001,2025-07-01T09:12:00Z,718-7,http://loinc.org,13.4,g/dL,final
+12345,enc-001,2025-07-01T09:12:00Z,789-8,http://loinc.org,5.2,10*3/uL,final
+67890,enc-777,2025-08-12T14:33:00Z,8310-5,http://loinc.org,37.2,C,final
+
+YAML mapping spec (put in app/io/mapping.yaml)
+
+This stays simple but expressive—column→FHIR path + transforms:
+
+resourceType: Observation
+id:
+  from: ["patient_id", "loinc", "obs_datetime"]
+  transform: "hash_join"  # use util.ids.hash_join with stable hashing
+status:
+  from: "status"
+code.coding[0].system:
+  const: "http://loinc.org"
+code.coding[0].code:
+  from: "loinc"
+subject.reference:
+  template: "Patient/{patient_id}"
+encounter.reference:
+  template: "Encounter/{encounter_id}"
+effectiveDateTime:
+  from: "obs_datetime"
+valueQuantity.value:
+  from: "value"
+  cast: "float"
+valueQuantity.unit:
+  from: "unit"
+valueQuantity.system:
+  const: "http://unitsofmeasure.org"
+meta.source:
+  const: "particle-demo"
+
+Behavior to implement
+
+Load & check DataFrame
+
+Read CSV → DataFrame
+
+Run schema checks (non-null: patient_id, obs_datetime, loinc, value, status), valid status ∈ {final, amended, corrected, preliminary}, obs_datetime parseable as RFC3339.
+
+Apply YAML mapping
+
+Implement a tiny mapping engine:
+
+from maps a column to a FHIR path
+
+const writes constants
+
+template interpolates {col} from the row
+
+cast does type conversion
+
+transform: hash_join → build stable IDs from multiple fields
+
+Build a Pydantic Observation (R4) via fhir.resources.observation.Observation(**payload).
+
+Use .model_dump_json() with orjson to serialize.
+
+Bundle assembly
+
+Group by patient (or by file) into a FHIR Bundle of type transaction.
+
+Each entry: request: { method: "PUT", url: "Observation/{id}" } for idempotence.
+
+Validation
+
+Structural validation is inherent in Pydantic construction—catch exceptions and collect per-row errors to a log file.
+
+Add simple logical checks: valueQuantity.value numeric, effectiveDateTime ≤ now (warn if in future).
+
+Persist
+
+Canonical lane: write Bundle to app/io/out/observations.ndjson (one line per resource) and bundle.json (full transaction bundle).
+
+Analytics lane (Postgres):
+
+Create table obs_fact(patient_id text, encounter_id text, loinc_code text, value_num double precision, unit text, effective_ts timestamptz, status text, raw_fhir jsonb).
+
+Bulk insert rows + raw_fhir (GIN index recommended, create it).
+
+HAPI FHIR (optional):
+
+If HAPI_BASE_URL is set in .env, POST the transaction Bundle to {HAPI_BASE_URL} (root). Handle 200/201 and surface errors cleanly.
+
+DX / commands
+
+make dev → install deps, pre-commit hooks
+
+make run → end-to-end (load CSV → validate → map → write NDJSON → load Postgres → optionally POST to HAPI)
+
+make test → run unit tests
+
+ENV & config (create .env.example)
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/fhir_demo
+HAPI_BASE_URL=       # e.g., http://localhost:8080/fhir – leave blank to skip
+
+Postgres bootstrapping
+
+If in Replit, use a local Postgres service or docker run -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=fhir_demo postgres:16
+
+App should create table + indexes on first run.
+
+Core code expectations
+
+app/mapping/loader.py
+
+Load YAML into a MappingSpec (pydantic model). Validate supported directives.
+
+app/mapping/apply.py
+
+def map_row_to_observation(row: Row, spec: MappingSpec) -> Observation: ...
+
+Utility to set nested dict paths code.coding[0].code safely.
+
+Apply hash_join via util.ids.
+
+Return a fully constructed Observation object.
+
+app/models/observation_builder.py
+
+Thin wrapper to build Observation payload dict from normalized row dict.
+
+app/validate/dataframe_checks.py
+
+DataFrame schema + domain checks (Pandera/Polars).
+
+app/validate/fhir_checks.py
+
+Catch Pydantic errors, return nice messages with row number and offending field.
+
+app/persist/fhir_files.py
+
+Write per-resource NDJSON and full Bundle JSON.
+
+app/persist/postgres.py
+
+Create table if not exists; COPY or executemany bulk insert; create GIN index on raw_fhir.
+
+app/persist/hapi_client.py (optional)
+
+post_bundle(bundle: dict) -> ResponseDetails
+
+app/run.py
+
+Wire the whole flow with CLI args (defaults to the provided CSV/YAML). Print a short summary (rows read, valid resources, errors, rows loaded to Postgres, HAPI POST status).
+
+Tests
+
+tests/test_mapping.py: load one CSV row → ensure resulting Observation has expected code, subject, valueQuantity.
+
+tests/test_validation.py: bad status or non-numeric value fails with clear message.
+
+README.md (usage)
+
+How to run locally (including Docker one-liner for Postgres).
+
+Example commands + sample output snippet.
+
+How to switch to pandas if desired.
+
+Notes on pinning fhir.resources to R4 and how to change to R4B/R5.
+
+Stretch goals (nice to have, not required)
+
+Add a tiny terminology check (e.g., validate that LOINC looks like a code).
+
+Add a Provenance resource per Observation.
+
+Add a Patient upsert path (minimal demo).
+
+Deliver the full project with the above structure, code, sample data, and tests. Ensure make run completes successfully end-to-end on first try.

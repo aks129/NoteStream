@@ -1,0 +1,25 @@
+resourceType: Observation
+id:
+  from: ["patient_id", "loinc", "obs_datetime"]
+  transform: "hash_join"
+status:
+  from: "status"
+code.coding[0].system:
+  const: "http://loinc.org"
+code.coding[0].code:
+  from: "loinc"
+subject.reference:
+  template: "Patient/{patient_id}"
+encounter.reference:
+  template: "Encounter/{encounter_id}"
+effectiveDateTime:
+  from: "obs_datetime"
+valueQuantity.value:
+  from: "value"
+  cast: "float"
+valueQuantity.unit:
+  from: "unit"
+valueQuantity.system:
+  const: "http://unitsofmeasure.org"
+meta.source:
+  const: "particle-demo"

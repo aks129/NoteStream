@@ -1,0 +1,1 @@
+# Clinical data to FHIR mapping pipeline

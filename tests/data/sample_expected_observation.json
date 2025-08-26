@@ -1,0 +1,28 @@
+{
+  "resourceType": "Observation",
+  "id": "obs-1234567890abcdef",
+  "meta": {
+    "source": "particle-demo"
+  },
+  "status": "final",
+  "code": {
+    "coding": [
+      {
+        "system": "http://loinc.org",
+        "code": "718-7"
+      }
+    ]
+  },
+  "subject": {
+    "reference": "Patient/12345"
+  },
+  "encounter": {
+    "reference": "Encounter/enc-001"
+  },
+  "effectiveDateTime": "2025-07-01T09:12:00Z",
+  "valueQuantity": {
+    "value": 13.4,
+    "unit": "g/dL",
+    "system": "http://unitsofmeasure.org"
+  }
+}
