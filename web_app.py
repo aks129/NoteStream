@@ -270,6 +270,40 @@ def download_results():
         logger.error(f"Download error: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@app.route('/try_sample')
+def try_sample():
+    """Load the sample CSV file for demonstration."""
+    try:
+        sample_path = "app/io/sample_input.csv"
+        if not os.path.exists(sample_path):
+            return jsonify({'success': False, 'error': 'Sample file not found'}), 404
+        
+        # Copy sample to uploads directory with timestamp
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f"{timestamp}_sample_input.csv"
+        filepath = os.path.join(UPLOAD_FOLDER, filename)
+        
+        import shutil
+        shutil.copy2(sample_path, filepath)
+        
+        # Validate the sample CSV
+        csv_result = load_and_validate_csv(filepath)
+        
+        # Store the filepath for later use
+        app.config['CURRENT_CSV_PATH'] = filepath
+        
+        return jsonify({
+            'success': True,
+            'filename': 'sample_input.csv',
+            'filepath': filename,
+            'validation': csv_result,
+            'is_sample': True
+        })
+        
+    except Exception as e:
+        logger.error(f"Sample file error: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
 @app.route('/mapping_spec')
 def get_mapping_spec():
     """Get the current mapping specification for display."""

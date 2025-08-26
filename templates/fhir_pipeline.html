@@ -152,6 +152,19 @@
                             <input type="file" id="csv-file-input" accept=".csv" style="display: none;">
                         </div>
                         
+                        <div class="text-center mt-3">
+                            <div class="d-flex justify-content-center align-items-center">
+                                <hr class="flex-grow-1">
+                                <span class="mx-3 text-muted small">OR</span>
+                                <hr class="flex-grow-1">
+                            </div>
+                            <button class="btn btn-outline-primary mt-2" onclick="trySampleFile()">
+                                <i class="fas fa-file-medical me-2"></i>
+                                Try Sample File
+                            </button>
+                            <div class="small text-muted mt-1">Load sample clinical data to test the pipeline</div>
+                        </div>
+                        
                         <div class="mt-3" id="file-info" style="display: none;">
                             <div class="d-flex align-items-center justify-content-between">
                                 <div>
@@ -345,6 +358,32 @@
             } catch (error) {
                 console.error('Upload error:', error);
                 showAlert('error', 'Upload failed. Please try again.');
+            }
+        }
+
+        async function trySampleFile() {
+            try {
+                showAlert('info', 'Loading sample clinical data...');
+                const response = await fetch('/try_sample');
+                const result = await response.json();
+                
+                if (result.success) {
+                    uploadedFile = result;
+                    // Create a mock file object for display
+                    const mockFile = {
+                        name: result.filename,
+                        size: result.validation.row_count * 100 // rough estimate for display
+                    };
+                    displayFileInfo(mockFile, result.validation);
+                    showAlert('success', `Sample file loaded! Contains ${result.validation.row_count} clinical observations. Ready to demonstrate the FHIR mapping pipeline.`);
+                    moveToStep(2);
+                    loadMappingSpec();
+                } else {
+                    showAlert('error', `Failed to load sample: ${result.error}`);
+                }
+            } catch (error) {
+                console.error('Sample file error:', error);
+                showAlert('error', 'Failed to load sample file. Please try again.');
             }
         }
 
