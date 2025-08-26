@@ -69,11 +69,21 @@ def upload_csv():
         # In a real app, you'd use proper session management
         app.config['CURRENT_CSV_PATH'] = filepath
         
+        # Remove DataFrame from result for JSON serialization
+        validation_result = {
+            'loaded': csv_result.get('loaded'),
+            'row_count': csv_result.get('row_count'),
+            'column_count': csv_result.get('column_count'),
+            'valid': csv_result.get('valid'),
+            'errors': csv_result.get('errors', []),
+            'warnings': csv_result.get('warnings', [])
+        }
+        
         return jsonify({
             'success': True,
             'filename': file.filename,
             'filepath': filename,
-            'validation': csv_result
+            'validation': validation_result
         })
         
     except Exception as e:
@@ -292,11 +302,21 @@ def try_sample():
         # Store the filepath for later use
         app.config['CURRENT_CSV_PATH'] = filepath
         
+        # Remove DataFrame from result for JSON serialization
+        validation_result = {
+            'loaded': csv_result.get('loaded'),
+            'row_count': csv_result.get('row_count'),
+            'column_count': csv_result.get('column_count'),
+            'valid': csv_result.get('valid'),
+            'errors': csv_result.get('errors', []),
+            'warnings': csv_result.get('warnings', [])
+        }
+        
         return jsonify({
             'success': True,
             'filename': 'sample_input.csv',
             'filepath': filename,
-            'validation': csv_result,
+            'validation': validation_result,
             'is_sample': True
         })
         
