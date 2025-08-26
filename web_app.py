@@ -170,6 +170,101 @@ def process_pipeline():
         logger.error(f"Pipeline processing error: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@app.route('/get_transformation_view')
+def get_transformation_view():
+    """Get source CSV data and transformed FHIR data for comparison."""
+    try:
+        csv_path = app.config.get('CURRENT_CSV_PATH')
+        if not csv_path or not os.path.exists(csv_path):
+            return jsonify({'success': False, 'error': 'No CSV file available'}), 400
+        
+        observations = app.config.get('ALL_OBSERVATIONS', [])
+        if not observations:
+            return jsonify({'success': False, 'error': 'No observations available'}), 400
+        
+        # Read the original CSV data
+        import polars as pl
+        df = pl.read_csv(csv_path)
+        csv_data = df.to_dicts()
+        
+        # Get first few rows for comparison
+        comparison_data = []
+        for i, (csv_row, obs_dict) in enumerate(zip(csv_data[:3], observations[:3])):
+            try:
+                # Convert observation to FHIR resource for JSON display
+                from fhir.resources.observation import Observation
+                if isinstance(obs_dict, dict):
+                    fhir_obs = Observation(**obs_dict)
+                else:
+                    fhir_obs = obs_dict
+                
+                fhir_json = ObservationBuilder.to_json(fhir_obs)
+                
+                comparison_data.append({
+                    'index': i + 1,
+                    'csv_data': csv_row,
+                    'fhir_json': fhir_json,
+                    'key_mappings': extract_key_mappings(csv_row, obs_dict)
+                })
+            except Exception as e:
+                logger.warning(f"Error creating transformation view for row {i}: {e}")
+                continue
+        
+        return jsonify({
+            'success': True,
+            'transformations': comparison_data,
+            'csv_headers': list(csv_data[0].keys()) if csv_data else []
+        })
+        
+    except Exception as e:
+        logger.error(f"Transformation view error: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+def extract_key_mappings(csv_row, obs_dict):
+    """Extract key field mappings for display."""
+    if isinstance(obs_dict, dict):
+        mappings = []
+        
+        # Patient ID mapping
+        if 'patient_id' in csv_row and 'subject' in obs_dict:
+            mappings.append({
+                'csv_field': 'patient_id',
+                'csv_value': csv_row['patient_id'],
+                'fhir_path': 'subject.reference',
+                'fhir_value': obs_dict['subject'].get('reference', '')
+            })
+        
+        # LOINC code mapping
+        if 'loinc' in csv_row and 'code' in obs_dict:
+            mappings.append({
+                'csv_field': 'loinc',
+                'csv_value': csv_row['loinc'],
+                'fhir_path': 'code.coding[0].code',
+                'fhir_value': obs_dict['code']['coding'][0].get('code', '') if obs_dict['code'].get('coding') else ''
+            })
+        
+        # Value mapping
+        if 'value' in csv_row and 'valueQuantity' in obs_dict:
+            mappings.append({
+                'csv_field': 'value',
+                'csv_value': csv_row['value'],
+                'fhir_path': 'valueQuantity.value',
+                'fhir_value': obs_dict['valueQuantity'].get('value', '')
+            })
+        
+        # Unit mapping
+        if 'unit' in csv_row and 'valueQuantity' in obs_dict:
+            mappings.append({
+                'csv_field': 'unit',
+                'csv_value': csv_row['unit'],
+                'fhir_path': 'valueQuantity.unit',
+                'fhir_value': obs_dict['valueQuantity'].get('unit', '')
+            })
+        
+        return mappings
+    
+    return []
+
 @app.route('/preview_observations')
 def preview_observations():
     """Get a preview of the generated observations."""
@@ -219,7 +314,10 @@ def download_results():
             with open(ndjson_path, 'w') as f:
                 for obs_dict in observations:
                     from fhir.resources.observation import Observation
-                    fhir_obs = Observation(**obs_dict)
+                    if isinstance(obs_dict, dict):
+                        fhir_obs = Observation(**obs_dict)
+                    else:
+                        fhir_obs = obs_dict  # Already an Observation object
                     ndjson_line = ObservationBuilder.to_ndjson_line(fhir_obs)
                     f.write(ndjson_line + '\n')
             
@@ -228,9 +326,14 @@ def download_results():
             entries = []
             for obs_dict in observations:
                 from fhir.resources.observation import Observation
-                fhir_obs = Observation(**obs_dict)
+                if isinstance(obs_dict, dict):
+                    fhir_obs = Observation(**obs_dict)
+                    resource_dict = fhir_obs.dict(exclude_none=True)
+                else:
+                    resource_dict = obs_dict.dict(exclude_none=True) if hasattr(obs_dict, 'dict') else obs_dict
+                    
                 entries.append({
-                    "resource": fhir_obs.dict(exclude_none=True),
+                    "resource": resource_dict,
                     "request": {
                         "method": "POST",
                         "url": "Observation"
